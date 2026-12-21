@@ -1,6 +1,6 @@
 {
   "name": "@agent-messenger-tools/pi",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Adapter: agent-messenger-tools for @earendil-works/pi-agent-core",
   "license": "MIT",
   "repository": {
