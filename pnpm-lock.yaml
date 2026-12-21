@@ -18,15 +18,27 @@ importers:
         specifier: ^3.2.2
         version: 3.2.7(@types/node@25.9.13)
 
-  packages/adapters/pi:
+  cli:
     dependencies:
       '@agent-messenger-tools/core':
         specifier: workspace:*
-        version: link:../../core
+        version: link:../shared/core
+      '@agent-messenger-tools/discord':
+        specifier: workspace:*
+        version: link:../shared/platforms/discord
+      zod:
+        specifier: ^4.2.1
+        version: 4.6.7
+
+  sdk-tools/pi:
+    dependencies:
+      '@agent-messenger-tools/core':
+        specifier: workspace:*
+        version: link:../../shared/core
     devDependencies:
       '@agent-messenger-tools/discord':
         specifier: workspace:*
-        version: link:../../discord
+        version: link:../../shared/platforms/discord
       '@earendil-works/pi-agent-core':
         specifier: 1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@6.29.2)(ws@8.23.4)(zod@4.6.7)
@@ -37,15 +49,15 @@ importers:
         specifier: ^4.2.1
         version: 4.6.7
 
-  packages/adapters/vercel:
+  sdk-tools/vercel:
     dependencies:
       '@agent-messenger-tools/core':
         specifier: workspace:*
-        version: link:../../core
+        version: link:../../shared/core
     devDependencies:
       '@agent-messenger-tools/discord':
         specifier: workspace:*
-        version: link:../../discord
+        version: link:../../shared/platforms/discord
       ai:
         specifier: ^7.1.16
         version: 7.1.16(zod@4.6.7)
@@ -53,29 +65,17 @@ importers:
         specifier: ^4.2.1
         version: 4.6.7
 
-  packages/cli:
-    dependencies:
-      '@agent-messenger-tools/core':
-        specifier: workspace:*
-        version: link:../core
-      '@agent-messenger-tools/discord':
-        specifier: workspace:*
-        version: link:../discord
-      zod:
-        specifier: ^4.2.1
-        version: 4.6.7
-
-  packages/core:
+  shared/core:
     dependencies:
       zod:
         specifier: ^4.2.1
         version: 4.6.7
 
-  packages/discord:
+  shared/platforms/discord:
     dependencies:
       '@agent-messenger-tools/core':
         specifier: workspace:*
-        version: link:../core
+        version: link:../../core
       '@discordjs/rest':
         specifier: ^2.6.0
         version: 2.6.3
@@ -1196,7 +1196,7 @@ snapshots:
       '@aws-sdk/types': 3.975.2
       '@smithy/core': 3.43.3
       '@smithy/fetch-http-handler': 5.8.1
-      '@smithy/node-http-handler': 4.12.1
+      '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 

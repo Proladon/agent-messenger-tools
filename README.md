@@ -6,19 +6,21 @@
 
 ## 結構
 
-平台和 SDK adapter 分開放：N 個平台加 M 個 SDK 只要寫 N+M 份程式，而不是 N×M 份。
+`shared/` 是 tools 本體（共用），`sdk-tools/` 和 `cli/` 是兩種使用端：前者把 tools 接到 agent SDK，後者把 tools 轉成命令列。N 個平台加 M 個 SDK 只要寫 N+M 份程式，而不是 N×M 份。
 
 ```
-packages/
-  core/              @agent-messenger-tools/core     defineTool、ToolDef、confirm hook、zod→JSON Schema、執行流程與結果截斷
-  discord/           @agent-messenger-tools/discord  43 個 Discord tools（@discordjs/rest + discord-api-types）
-  adapters/pi/       @agent-messenger-tools/pi       → @earendil-works/pi-agent-core 1.10.0 的 AgentTool
-  adapters/vercel/   @agent-messenger-tools/vercel   → Vercel AI SDK（ai 7.x）的 tool()
-  cli/               @agent-messenger-tools/cli      `amt`：每個 tool 一個子命令，由 zod schema 產生
-  telegram/          （預留，尚未建立）
+shared/                         tools 本體
+  core/                         @agent-messenger-tools/core     defineTool、ToolDef、confirm hook、zod→JSON Schema、執行流程與結果截斷
+  platforms/
+    discord/                    @agent-messenger-tools/discord  43 個 Discord tools（@discordjs/rest + discord-api-types）
+    telegram/                   （預留，尚未建立）
+sdk-tools/                      tools → agent SDK
+  pi/                           @agent-messenger-tools/pi       → @earendil-works/pi-agent-core 1.10.0 的 AgentTool
+  vercel/                       @agent-messenger-tools/vercel   → Vercel AI SDK（ai 7.x）的 tool()
+cli/                            @agent-messenger-tools/cli      `amt`：每個 tool 一個子命令，由 zod schema 產生
 ```
 
-依賴方向：`core` ← `discord`（平台）、`core` ← `pi` / `vercel`（adapter）、`core` + `discord` ← `cli`。平台套件不知道有哪些 SDK，adapter 也不知道有哪些平台。
+依賴方向：`sdk-tools/*` 和 `cli` 只依賴 `shared`，彼此無關；`shared` 不知道有哪些使用端。`platforms/*` 只依賴 `core`，`pi` / `vercel` 只依賴 `core`，`cli` 依賴 `core` + 各平台。
 
 ## core
 
@@ -58,7 +60,7 @@ const ctx = createDiscordContext({
 
 Context 只有 `{ rest, guildId, reason }`。`rest` 可以傳任何有 `get/post/put/patch/delete` 的物件，例如既有 discord.js client 的 `client.rest`。所有工具都限定在 `guildId` 這個伺服器，傳入其他伺服器的頻道或邀請會被當作找不到。
 
-工具清單、與 discord.js 版本的差異見 [packages/discord/README.md](packages/discord/README.md)。
+工具清單、與 discord.js 版本的差異見 [shared/platforms/discord/README.md](shared/platforms/discord/README.md)。
 
 ## pi adapter
 
@@ -105,10 +107,10 @@ const result = streamText({ model, tools, prompt })
 ```powershell
 pnpm build
 $env:DISCORD_TOKEN = '<bot token>'
-node packages/cli/dist/bin.js discord --help
-node packages/cli/dist/bin.js discord list-channels --guild 123456789012345678
-node packages/cli/dist/bin.js discord set-channel-permissions --channel-id 1… --target-id 2… --target-type role --allow ViewChannel,SendMessages
-node packages/cli/dist/bin.js discord delete-channel --channel-id 1… --yes
+node cli/dist/bin.js discord --help
+node cli/dist/bin.js discord list-channels --guild 123456789012345678
+node cli/dist/bin.js discord set-channel-permissions --channel-id 1… --target-id 2… --target-type role --allow ViewChannel,SendMessages
+node cli/dist/bin.js discord delete-channel --channel-id 1… --yes
 ```
 
 - 子命令與旗標由每個 tool 的 zod schema（經 JSON Schema）自動產生：`channelId` → `--channel-id`，數字自動轉型，布林可用 `--no-xxx`，陣列可重複或用逗號分隔，nullable 欄位傳 `null` 清除。也可用 `--json '{...}'` 一次給整包參數。
@@ -123,7 +125,7 @@ node packages/cli/dist/bin.js discord delete-channel --channel-id 1… --yes
 
 - Exit code：0 成功、1 錯誤、2 使用者取消。
 
-新增平台只要在 `packages/cli/src/platforms.ts` 加一筆，命令會從該平台的 tools 自動產生。
+新增平台只要在 `cli/src/platforms.ts` 加一筆，命令會從該平台的 tools 自動產生。
 
 ## 開發
 
@@ -138,6 +140,6 @@ pnpm typecheck  # 套件 + 測試檔
 
 ## 新增平台（例如 Telegram）
 
-1. 建 `packages/telegram`，定義 context（例如 `{ api, chatId }`）與 `toolFactory<TelegramContext>()`。
+1. 建 `shared/platforms/telegram`，定義 context（例如 `{ api, chatId }`）與 `toolFactory<TelegramContext>()`。
 2. 用 `tool({ name, description, params, confirm?, run })` 寫工具，匯出 `telegramTools`。
 3. 在 CLI 的 `platforms.ts` 加一筆。pi／Vercel adapter 不用改。

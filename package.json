@@ -8,7 +8,7 @@
     "clean": "tsc -b --clean",
     "typecheck": "tsc -b && tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "cli": "node packages/cli/dist/bin.js"
+    "cli": "node cli/dist/bin.js"
   },
   "devDependencies": {
     "@types/node": "^25.0.3",

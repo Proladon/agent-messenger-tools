@@ -7,13 +7,13 @@ const src = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 export default defineConfig({
   resolve: {
     alias: {
-      '@agent-messenger-tools/core': src('./packages/core/src/index.ts'),
-      '@agent-messenger-tools/discord': src('./packages/discord/src/index.ts'),
-      '@agent-messenger-tools/pi': src('./packages/adapters/pi/src/index.ts'),
-      '@agent-messenger-tools/vercel': src('./packages/adapters/vercel/src/index.ts'),
+      '@agent-messenger-tools/core': src('./shared/core/src/index.ts'),
+      '@agent-messenger-tools/discord': src('./shared/platforms/discord/src/index.ts'),
+      '@agent-messenger-tools/pi': src('./sdk-tools/pi/src/index.ts'),
+      '@agent-messenger-tools/vercel': src('./sdk-tools/vercel/src/index.ts'),
     },
   },
   test: {
-    include: ['packages/**/test/**/*.test.ts'],
+    include: ['{shared,sdk-tools,cli}/**/test/**/*.test.ts'],
   },
 })

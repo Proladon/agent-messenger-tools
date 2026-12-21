@@ -6,11 +6,11 @@
     "declaration": false,
     "declarationMap": false,
     "paths": {
-      "@agent-messenger-tools/core": ["./packages/core/src/index.ts"],
-      "@agent-messenger-tools/discord": ["./packages/discord/src/index.ts"],
-      "@agent-messenger-tools/pi": ["./packages/adapters/pi/src/index.ts"],
-      "@agent-messenger-tools/vercel": ["./packages/adapters/vercel/src/index.ts"]
+      "@agent-messenger-tools/core": ["./shared/core/src/index.ts"],
+      "@agent-messenger-tools/discord": ["./shared/platforms/discord/src/index.ts"],
+      "@agent-messenger-tools/pi": ["./sdk-tools/pi/src/index.ts"],
+      "@agent-messenger-tools/vercel": ["./sdk-tools/vercel/src/index.ts"]
     }
   },
-  "include": ["packages/*/test", "packages/adapters/*/test", "vitest.config.ts"]
+  "include": ["shared/core/test", "shared/platforms/*/test", "sdk-tools/*/test", "cli/test", "vitest.config.ts"]
 }
