@@ -1,0 +1,32 @@
+{
+  "name": "@agent-messenger-tools/vercel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@agent-messenger-tools/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "ai": "^7.1.0"
+  },
+  "devDependencies": {
+    "@agent-messenger-tools/discord": "workspace:*",
+    "ai": "^7.1.16",
+    "zod": "^4.2.1"
+  }
+}

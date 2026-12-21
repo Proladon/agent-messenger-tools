@@ -1,0 +1,22 @@
+{
+  "name": "@agent-messenger-tools/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": { "zod": "^4.2.1" },
+  "peerDependencies": {},
+  "devDependencies": {}
+}

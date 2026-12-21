@@ -1,0 +1,22 @@
+{
+  "name": "@agent-messenger-tools/discord",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": { "@agent-messenger-tools/core": "workspace:*", "@discordjs/rest": "^2.6.0", "discord-api-types": "^0.38.37", "zod": "^4.2.1" },
+  "peerDependencies": {},
+  "devDependencies": {}
+}

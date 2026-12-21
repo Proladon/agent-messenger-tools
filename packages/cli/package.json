@@ -1,0 +1,31 @@
+{
+  "name": "@agent-messenger-tools/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "amt": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@agent-messenger-tools/core": "workspace:*",
+    "@agent-messenger-tools/discord": "workspace:*",
+    "zod": "^4.2.1"
+  },
+  "peerDependencies": {},
+  "devDependencies": {}
+}
