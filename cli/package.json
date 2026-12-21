@@ -1,9 +1,22 @@
 {
   "name": "@agent-messenger-tools/cli",
   "version": "0.1.0",
-  "private": true,
-  "type": "module",
+  "description": "amt: command-line interface for agent-messenger-tools",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Proladon/agent-messenger-tools.git",
+    "directory": "cli"
+  },
+  "homepage": "https://github.com/Proladon/agent-messenger-tools#readme",
+  "bugs": "https://github.com/Proladon/agent-messenger-tools/issues",
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -25,7 +38,5 @@
     "@agent-messenger-tools/core": "workspace:*",
     "@agent-messenger-tools/discord": "workspace:*",
     "zod": "^4.2.1"
-  },
-  "peerDependencies": {},
-  "devDependencies": {}
+  }
 }

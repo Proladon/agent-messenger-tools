@@ -7,13 +7,21 @@
 
 ## 安裝
 
-尚未發佈到 npm，目前從原始碼建置：
+SDK（在你的 agent 專案裡）：
 
 ```powershell
-git clone https://github.com/Proladon/agent-messenger-tools.git
-cd agent-messenger-tools
-pnpm install
-pnpm build
+pnpm add @agent-messenger-tools/discord @agent-messenger-tools/vercel ai
+# 或 pi
+pnpm add @agent-messenger-tools/discord @agent-messenger-tools/pi @earendil-works/pi-agent-core
+```
+
+CLI：
+
+```powershell
+npm install -g @agent-messenger-tools/cli
+amt discord --help
+# 不安裝直接跑
+npx @agent-messenger-tools/cli discord --help
 ```
 
 | 套件 | 用途 |
@@ -75,10 +83,10 @@ const result = streamText({ model, tools, prompt })
 
 ```powershell
 $env:DISCORD_TOKEN = '<bot token>'
-node cli/dist/bin.js discord --help
-node cli/dist/bin.js discord list-channels --guild 123456789012345678
-node cli/dist/bin.js discord set-channel-permissions --channel-id 1… --target-id 2… --target-type role --allow ViewChannel,SendMessages
-node cli/dist/bin.js discord delete-channel --channel-id 1… --yes
+amt discord --help
+amt discord list-channels --guild 123456789012345678
+amt discord set-channel-permissions --channel-id 1… --target-id 2… --target-type role --allow ViewChannel,SendMessages
+amt discord delete-channel --channel-id 1… --yes
 ```
 
 - 每個工具一個子命令，參數用 kebab-case 旗標（`channelId` → `--channel-id`）。陣列可重複或用逗號分隔，布林可用 `--no-xxx`，nullable 欄位傳 `null` 清除，也可以用 `--json '{...}'` 一次給整包參數。
