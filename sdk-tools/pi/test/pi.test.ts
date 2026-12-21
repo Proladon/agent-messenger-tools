@@ -1,4 +1,4 @@
-// Ported from sz-backend's bot-agent-tools.test.ts: the confirm hook is
+// Ported from the original discord.js tool tests: the confirm hook is
 // injected instead of mocking the Discord button module.
 import { validateToolArguments } from '@earendil-works/pi-ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
