@@ -25,24 +25,4 @@ pnpm typecheck  # 套件 + 測試檔
 
 ## 發佈
 
-用 GitHub Actions 加 npm Trusted Publishing（OIDC）自動發佈，不需要 npm token，發佈時會附上 provenance。
-
-1. 所有套件一起升版（`version` 保持一致），commit 並推上 `main`。
-2. 打 tag 並推上去，tag 要和版本一致，例如：`git tag v0.2.0 && git push origin v0.2.0`。
-3. `.github/workflows/publish.yml` 會依序 build → test → `scripts/publish.sh`。
-
-`scripts/publish.sh` 用 `pnpm pack` 把 `workspace:*` 換成實際版本號，再用 `npm publish` 發佈 tarball。已發佈過的版本會略過；tag 和套件版本不一致時會直接失敗。本機可以用 `DRY_RUN=1 bash scripts/publish.sh` 試跑。
-
-### 一次性設定
-
-npmjs.com 上每個套件（core、discord、pi、vercel、cli）都要到 Settings → Trusted Publisher 選 GitHub Actions，填：
-
-- Organization or user：`Proladon`
-- Repository：`agent-messenger-tools`
-- Workflow filename：`publish.yml`
-
-設定好之後，建議把套件的 Publishing access 改成「Require two-factor authentication and disallow tokens」。
-
-### 手動發佈（備用）
-
-`npm login` 後執行 `pnpm release`，每個套件都要通過一次 2FA 驗證。
+升版與發布流程見 [release.md](release.md)。

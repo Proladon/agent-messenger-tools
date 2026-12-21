@@ -103,4 +103,5 @@ amt discord delete-channel --channel-id 1… --yes
 
 - [docs/architecture.md](docs/architecture.md)：目錄結構、依賴方向、core API
 - [docs/development.md](docs/development.md)：開發指令、新增平台或 SDK
+- [docs/release.md](docs/release.md)：升版與發布到 npm 的流程
 - [docs/platforms/discord.md](docs/platforms/discord.md)：Discord 工具的 REST 實作細節
