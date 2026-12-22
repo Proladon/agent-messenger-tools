@@ -83,17 +83,27 @@ const result = streamText({ model, tools, prompt })
 
 ```powershell
 amt discord login   # 貼上 bot token，驗證後存進設定檔
+amt auth status     # 所有渠道的授權狀況
 amt discord --help
 amt discord list-channels --guild 123456789012345678
-amt discord set-channel-permissions --channel-id 1… --target-id 2… --target-type role --allow ViewChannel,SendMessages
+amt discord read-messages --channel general --limit 50
+amt discord read-messages --channel general --since 2026-12-20T09:00+08:00 --until 2026-12-20T18:00+08:00 --limit 1000
+amt discord set-channel-permissions --channel general --target Mod --target-type role --allow ViewChannel,SendMessages
 amt discord delete-channel --channel-id 1… --yes
 ```
 
 - 每個工具一個子命令，參數用 kebab-case 旗標（`channelId` → `--channel-id`）。陣列可重複或用逗號分隔，布林可用 `--no-xxx`，nullable 欄位傳 `null` 清除，也可以用 `--json '{...}'` 一次給整包參數。
 - 需要確認的操作：在終端機會詢問 `[y/N]`；非互動環境要加 `--yes`。
 - 結果以 JSON 輸出到 stdout。Exit code：0 成功、1 錯誤、2 取消。
-- 登入：`amt discord login [--guild <id>]`，輸入時不會顯示 token；非互動環境從 stdin 讀取。token 以明文存在設定檔。
-- Token：`DISCORD_TOKEN`（優先）或設定檔的 `discord.token`。伺服器：`--guild`、`DISCORD_GUILD_ID` 或設定檔的 `discord.guildId`。
+- 短旗標：`--xxx-id` 都有對應的 `--xxx`，可填 ID 或名稱，例如 `--channel general`、`--role Mod`、`--member alice`、`--parent 分類名`。`--xxx-id` 只收 ID，兩者不能同時給。
+  - 名稱要完全相符（區分大小寫）。找不到就報錯；同名時報錯並列出候選 ID，不會自動挑一個，加 `--yes` 也一樣。
+  - 使用者可用帳號名稱或伺服器暱稱，只找目前的成員，已離開的人要用 ID；`unban-user` 找的是封鎖名單。
+  - PowerShell 裡 `@everyone` 要加引號：`--target "@everyone" --target-type role`。
+  - 訊息沒有名稱，`--message` 只收 ID；已封存的討論串也只能用 ID。
+- `read-messages` 的時間要帶時區，包含 `--since`、不含 `--until`，會自動翻頁到 `--limit`（預設 30，最多 1000）。回傳 `{ hasMore, messages }`；`hasMore` 為 `true` 表示範圍內還有更多，用 `--before <最舊一則的 ID>` 接著查。
+- 登入：`amt discord login [--guild <id|name>]`，輸入時不會顯示 token；非互動環境從 stdin 讀取。token 以明文存在設定檔。
+- 授權狀況：`amt auth status` 列出每個渠道的 token 來源（環境變數或設定檔）、是否有效、bot 帳號與預設伺服器，不會印出 token。有設定的渠道全部正常時 exit 0；任一個失效，或完全沒設定時 exit 1。
+- Token：`DISCORD_TOKEN`（優先）或設定檔的 `discord.token`。伺服器（ID 或名稱）：`--guild`、`DISCORD_GUILD_ID` 或設定檔的 `discord.guildId`。
 - 設定檔路徑：`AMT_CONFIG`，預設 Windows 為 `%APPDATA%\agent-messenger-tools\config.json`，其他平台為 `~/.config/agent-messenger-tools/config.json`。
 
   ```json

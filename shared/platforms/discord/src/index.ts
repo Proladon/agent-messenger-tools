@@ -8,6 +8,7 @@ import { roleTools } from './tools/roles.js'
 import { serverTools } from './tools/server.js'
 
 export * from './context.js'
+export * from './resolve.js'
 export {
   bitsToPermissions,
   permissionName,

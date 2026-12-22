@@ -1,4 +1,5 @@
 export * from './args.js'
+export * from './auth.js'
 export * from './config.js'
 export * from './login.js'
 export * from './main.js'

@@ -59,7 +59,9 @@ export const deleteThing = tool({
 ## cli
 
 - 子命令與旗標由每個 tool 的 zod schema 經 `toJsonSchema` 產生（`cli/src/args.ts`）。
+- `xxxId` 參數另有短旗標 `--xxx`，可填 ID 或名稱；和其他旗標撞名就不產生。值不符合該參數的 schema 時才當成名稱，用平台的 `resolverFor(tool, param)` 查出 ID，在確認提示之前完成。名稱解析只在 CLI，工具本身仍只收 ID，避免模型用名稱選錯目標。
 - 參數在讀取 token 前先用 zod 驗證。
 - 確認提示印在 stderr，stdout 保持純 JSON。
-- 平台註冊在 `cli/src/platforms.ts`：每個平台提供 `tools`、`createContext`、`credentialsHelp`，以及選填的 `login`。
+- 平台註冊在 `cli/src/platforms.ts`：每個平台提供 `tools`、`createContext`、`credentialsHelp`，以及選填的 `login`、`resolverFor`。
+- `amt auth status`（`cli/src/auth.ts`）：對每個有 `login` 的平台檢查 token 與預設伺服器。`auth` 因此是保留字，不能當平台名稱。
 - `amt <platform> login`（`cli/src/login.ts`）：平台的 `login.verify` 驗證 token 成功後才寫入設定檔。刻意不提供 `--token` 旗標，避免 token 留在 shell history。

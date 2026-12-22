@@ -6,6 +6,9 @@ export type FieldKind = 'string' | 'number' | 'boolean' | 'array'
 export type Field = {
   key: string
   flag: string
+  // Short form of an ID flag (--channel for --channel-id) that may also take a
+  // name, where the platform can look one up.
+  alias?: string
   kind: FieldKind
   nullable: boolean
   required: boolean
@@ -44,21 +47,30 @@ const describe = (key: string, prop: JsonSchemaProperty, required: boolean): Fie
   }
 }
 
-export const fieldsOf = (schema: JsonSchemaObject): Field[] => {
+// `reserved` flags belong to the CLI itself and are never used as aliases.
+export const fieldsOf = (schema: JsonSchemaObject, reserved: string[] = []): Field[] => {
   const required = new Set(schema.required ?? [])
-  return Object.entries(schema.properties ?? {}).map(([key, prop]) =>
+  const fields = Object.entries(schema.properties ?? {}).map(([key, prop]) =>
     describe(key, prop, required.has(key)),
   )
+  const taken = new Set([...reserved, ...fields.map((field) => field.flag)])
+  return fields.map((field) => {
+    const alias = /^(.+)-id$/.exec(field.flag)?.[1]
+    return alias && field.kind === 'string' && !taken.has(alias)
+      ? { ...field, alias }
+      : field
+  })
 }
 
 export const parseArgsOptions = (fields: Field[]) =>
   Object.fromEntries(
-    fields.map((field): [string, ParseArgsOptionDescriptor] => [
-      field.flag,
-      field.kind === 'boolean'
-        ? { type: 'boolean' }
-        : { type: 'string', multiple: field.kind === 'array' },
-    ]),
+    fields.flatMap((field): [string, ParseArgsOptionDescriptor][] => {
+      const option: ParseArgsOptionDescriptor =
+        field.kind === 'boolean'
+          ? { type: 'boolean' }
+          : { type: 'string', multiple: field.kind === 'array' }
+      return [field.flag, ...(field.alias ? [field.alias] : [])].map((flag) => [flag, option])
+    }),
   )
 
 const coerceScalar = (field: Field, raw: string): unknown => {
@@ -79,7 +91,11 @@ export const toParams = (
 ) => {
   const params: Record<string, unknown> = {}
   for (const field of fields) {
-    const value = values[field.flag]
+    const short = field.alias ? values[field.alias] : undefined
+    if (short !== undefined && values[field.flag] !== undefined) {
+      throw new Error(`Use either --${field.alias} or --${field.flag}, not both`)
+    }
+    const value = values[field.flag] ?? short
     if (value === undefined) continue
     if (field.kind === 'array') {
       // --allow ViewChannel --allow SendMessages, or --allow ViewChannel,SendMessages
@@ -97,7 +113,7 @@ export const toParams = (
   return params
 }
 
-export const fieldHelp = (field: Field) => {
+export const fieldHelp = (field: Field, nameable = false) => {
   const type =
     field.kind === 'boolean'
       ? ''
@@ -110,7 +126,8 @@ export const fieldHelp = (field: Field) => {
     field.nullable ? '"null" clears' : undefined,
     field.kind === 'boolean' ? `--no-${field.flag} for false` : undefined,
   ].filter(Boolean)
-  return `  --${field.flag}${type}${field.description ? `  ${field.description}` : ''}${
+  const alias = field.alias ? `--${field.alias} <${nameable ? 'id|name' : 'id'}>, ` : ''
+  return `  ${alias}--${field.flag}${field.alias ? ' <id>' : type}${field.description ? `  ${field.description}` : ''}${
     notes.length ? ` (${notes.join(', ')})` : ''
   }`
 }

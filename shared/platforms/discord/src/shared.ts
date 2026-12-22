@@ -31,6 +31,12 @@ const DISCORD_EPOCH = 1_420_070_400_000n
 export const snowflakeDate = (id: string) =>
   new Date(Number((BigInt(id) >> 22n) + DISCORD_EPOCH))
 
+// The lowest ID anything created at that moment can have.
+export const dateSnowflake = (date: Date) => {
+  const ms = BigInt(date.getTime()) - DISCORD_EPOCH
+  return ms > 0n ? ms << 22n : 0n
+}
+
 // --- permissions ---------------------------------------------------------
 
 type PermissionName = keyof typeof PermissionFlagsBits

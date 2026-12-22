@@ -16,6 +16,7 @@ import {
   toKebab,
   toParams,
 } from './args.js'
+import { runAuth } from './auth.js'
 import { configPath, loadConfig } from './config.js'
 import { runLogin } from './login.js'
 import { platforms, type Platform } from './platforms.js'
@@ -46,12 +47,12 @@ const GLOBAL_OPTIONS = {
 
 const GLOBAL_HELP = [
   'Global options:',
-  '  --guild <id>     Server to act on',
-  '  --reason <text>  Audit log reason',
-  "  --json '<obj>'   Params as JSON (flags override it)",
-  '  -y, --yes        Approve destructive actions without asking',
-  '  --config <file>  Config file path',
-  '  -h, --help       Show help',
+  '  --guild <id|name>  Server to act on',
+  '  --reason <text>    Audit log reason',
+  "  --json '<obj>'     Params as JSON (flags override it)",
+  '  -y, --yes          Approve destructive actions without asking',
+  '  --config <file>    Config file path',
+  '  -h, --help         Show help',
 ].join('\n')
 
 const findTool = (platform: Platform, command: string) =>
@@ -62,13 +63,15 @@ const findTool = (platform: Platform, command: string) =>
 const rootHelp = (available: Record<string, Platform>) =>
   [
     'Usage: amt <platform> <command> [options]',
+    '       amt auth status',
     '',
     'Platforms:',
     ...Object.entries(available).map(
       ([name, platform]) => `  ${name.padEnd(10)} ${platform.description}`,
     ),
     '',
-    'Run "amt <platform> --help" to list its commands.',
+    'Run "amt <platform> --help" to list its commands,',
+    'or "amt auth status" to check the credentials of every platform.',
   ].join('\n')
 
 const platformHelp = (name: string, platform: Platform) =>
@@ -90,8 +93,11 @@ const platformHelp = (name: string, platform: Platform) =>
     GLOBAL_HELP,
   ].join('\n')
 
-const commandHelp = (name: string, tool: AnyTool) => {
-  const fields = fieldsOf(toJsonSchema(tool.params))
+const toolFields = (tool: AnyTool) =>
+  fieldsOf(toJsonSchema(tool.params), Object.keys(GLOBAL_OPTIONS))
+
+const commandHelp = (name: string, platform: Platform, tool: AnyTool) => {
+  const fields = toolFields(tool)
   return [
     `Usage: amt ${name} ${toKebab(tool.name)} [options]`,
     '',
@@ -101,7 +107,9 @@ const commandHelp = (name: string, tool: AnyTool) => {
       : []),
     '',
     fields.length ? 'Options:' : 'No options.',
-    ...fields.map(fieldHelp),
+    ...fields.map((field) =>
+      fieldHelp(field, !!platform.resolverFor?.(tool.name, field.key)),
+    ),
     '',
     GLOBAL_HELP,
   ].join('\n')
@@ -134,6 +142,14 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
     io.stdout(rootHelp(available))
     return platformName ? 0 : 1
   }
+  if (platformName === 'auth') {
+    try {
+      return await runAuth(argv.slice(1), available, io)
+    } catch (error) {
+      io.stderr(`Error: ${describeError(error)}`)
+      return 1
+    }
+  }
   const platform = available[platformName]
   if (!platform) {
     io.stderr(`Unknown platform "${platformName}".\n\n${rootHelp(available)}`)
@@ -157,7 +173,7 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
     return 1
   }
 
-  const fields = fieldsOf(toJsonSchema(tool.params))
+  const fields = toolFields(tool)
   try {
     const { values } = parseArgs({
       args: rest,
@@ -166,21 +182,36 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
       strict: true,
     })
     if (values.help) {
-      io.stdout(commandHelp(platformName, tool))
+      io.stdout(commandHelp(platformName, platform, tool))
       return 0
     }
 
     const fromJson = values.json ? (JSON.parse(values.json) as object) : {}
-    const params = { ...fromJson, ...toParams(fields, values) }
+    const params: Record<string, unknown> = { ...fromJson, ...toParams(fields, values) }
+    // Short flags whose value isn't a valid ID are names, looked up below.
+    const given: Record<string, unknown> = values
+    const names = fields.flatMap(({ key, alias }) => {
+      if (!alias || given[alias] === undefined) return []
+      if (tool.params.shape[key]!.safeParse(params[key]).success) return []
+      const resolve = platform.resolverFor?.(tool.name, key)
+      return resolve ? [{ key, name: String(params[key]), resolve }] : []
+    })
     // Validate before touching credentials, so typos fail fast.
-    tool.params.parse(params)
+    const issues = tool.params
+      .safeParse(params)
+      .error?.issues.filter(({ path }) => !names.some(({ key }) => key === path[0]))
+    if (issues?.length) throw new z.ZodError(issues)
 
     const config = loadConfig(values.config ?? configPath(io.env))
-    const ctx = platform.createContext(
+    const ctx = await platform.createContext(
       { guild: values.guild, reason: values.reason },
       config,
       io.env,
     )
+    const ids = await Promise.all(
+      names.map(async ({ key, name, resolve }) => [key, await resolve(ctx, name, params)]),
+    )
+    Object.assign(params, Object.fromEntries(ids))
     const outcome = await executeTool(tool, params, ctx, {
       confirm: ttyConfirm(io, values.yes ?? false),
     })

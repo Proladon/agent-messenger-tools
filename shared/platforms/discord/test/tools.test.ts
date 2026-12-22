@@ -134,6 +134,87 @@ describe('discord tools', () => {
     expect(options.body.deny).toBe('0')
   })
 
+  describe('read_messages', () => {
+    const at = (time: string) => BigInt(Date.parse(time) - 1_420_070_400_000) << 22n
+    const START = Date.parse('2026-12-20T00:00:00Z')
+    // One message a minute, for 500 minutes.
+    const history = Array.from({ length: 500 }, (_, i) => ({
+      id: String(at(new Date(START + i * 60_000).toISOString()) + 5n),
+      author: { id: '1', username: 'a' },
+      content: String(i),
+      attachments: [],
+      embeds: [],
+    }))
+    // Behaves like Discord: one cursor, max 100, newest first.
+    const read = async (params: object) => {
+      const rest = stubRest()
+      const pages: URLSearchParams[] = []
+      rest.get.mockImplementation((async (route: string, options?: { query: URLSearchParams }) => {
+        if (route === `/channels/${CHANNEL_ID}`) return textChannel
+        const query = options!.query
+        pages.push(query)
+        const [before, after] = [query.get('before'), query.get('after')]
+        const limit = Number(query.get('limit'))
+        if (limit > 100 || (before && after)) throw new Error('bad request')
+        if (after) {
+          return history.filter(({ id }) => BigInt(id) > BigInt(after)).slice(0, limit).reverse()
+        }
+        return history
+          .filter(({ id }) => !before || BigInt(id) < BigInt(before))
+          .slice(-limit)
+          .reverse()
+      }) as never)
+      const tool = find('read_messages')
+      const result = (await tool.run(
+        tool.params.parse({ channelId: CHANNEL_ID, ...params }),
+        contextWith(rest),
+      )) as { hasMore: boolean; messages: { content: string }[] }
+      const contents = result.messages.map(({ content }) => Number(content))
+      return {
+        count: contents.length,
+        newest: contents[0],
+        oldest: contents.at(-1),
+        hasMore: result.hasMore,
+        requests: pages.length,
+      }
+    }
+
+    it.each([
+      ['the latest by default', {}, [30, 499, 470, true]],
+      [
+        'a whole range across pages, since inclusive and until exclusive',
+        { since: '2026-12-20T08:10+08:00', until: '2026-12-20T04:10:00Z', limit: 1000 },
+        [240, 249, 10, false],
+      ],
+      ['the newest part of a range over the limit', { since: '2026-12-20T01:00:00Z', limit: 100 }, [100, 499, 400, true]],
+      ['up to a time', { until: '2026-12-20T00:05:00Z' }, [5, 4, 0, false]],
+      ['everything when the limit equals the count', { limit: 500 }, [500, 499, 0, false]],
+      ['forward from after alone', { after: history[9]!.id, limit: 150 }, [150, 159, 10, true]],
+      [
+        'the tighter of time and ID bounds',
+        { since: '2026-12-20T00:00:00Z', after: history[9]!.id, before: history[20]!.id },
+        [10, 19, 10, false],
+      ],
+      ['nothing in an empty range', { since: '2027-01-01T00:00:00Z' }, [0, undefined, undefined, false]],
+      ['from before Discord existed', { since: '2000-01-01T00:00:00Z', limit: 1 }, [1, 499, 499, true]],
+    ])('reads %s', async (_name, params, [count, newest, oldest, hasMore]) => {
+      expect(await read(params)).toMatchObject({ count, newest, oldest, hasMore })
+    })
+
+    it('stops paging once past the start', async () => {
+      expect((await read({ since: '2026-12-20T08:00:00Z', limit: 1000 })).requests).toBe(1)
+    })
+
+    it('rejects reversed ranges and malformed times', async () => {
+      await expect(
+        read({ since: '2026-12-21T00:00:00Z', until: '2026-12-20T00:00:00Z' }),
+      ).rejects.toThrow('earlier')
+      for (const since of ['2026-12-20T00:00:00', '2026-12-20', '2026-02-30T00:00Z']) {
+        await expect(read({ since })).rejects.toThrow('ISO 8601')
+      }
+    })
+  })
+
   it('bulk delete skips old messages and uses single delete for one', async () => {
     const fresh = String((BigInt(Date.now() - 1_420_070_400_000) << 22n))
     const rest = stubRest({

@@ -21,6 +21,7 @@
 - `create_emoji`：伺服器端下載圖片轉成 data URI 再上傳，並檢查 content-type 是 image 與 256KB 上限。
 - `edit_role` 的 `position`：改用 `PATCH /guilds/{id}/roles` 位置端點（role PATCH 不吃 position）。
 - `edit_message`：用 `GET /users/@me` 取得 bot 自己的 ID 來檢查作者。
+- `read_messages`：`since`／`until` 換算成 snowflake 當 `before`／`after` 用。API 一次只收其中一個游標、最多 100 則，所以由新往舊翻頁，另一端自行過濾；只給 `after` 時改為往新的方向翻。多抓 1 則來判斷 `hasMore`，並把它放在 `messages` 前面，結果被截斷時仍看得到。
 - `pin_message`：使用新的 `/channels/{id}/messages/pins/{id}` 路由。
 - `add_reaction`：`<:name:id>`／`<a:name:id>` 轉成 `name:id` 並 URL encode。
 - `list_members`：以 `limit=1000&after=` 分頁抓完再篩選。
@@ -30,6 +31,12 @@
 **伺服器範圍檢查**
 - `/channels/{id}` 是全域路由，所以每個帶 `channelId` 的工具都先確認頻道的 `guild_id` 等於 `ctx.guildId`，其他伺服器的頻道一律回報找不到。
 - `delete_invite` 先查邀請所屬伺服器，不是本伺服器就拒絕（原本 discord.js 版本沒有檢查）。
+
+**名稱解析（`resolve.ts`，只給 CLI 用）**
+- `discordNameResolver(tool, param)` 回傳把名稱換成 ID 的函式。必須剛好一筆完全相符，否則丟錯並列出候選。
+- `channelId` 查頻道加上未封存的討論串；`parentId` 只查分類；`targetId` 依 `targetType` 查，沒有該參數時身分組與成員都查。
+- 成員用 `/members/search`（前綴搜尋，上限 1000）再完全比對。官方文件只說它比對 username 與 nick，所以只有 global_name 相符的人不保證找得到；`unban_user` 改查封鎖名單。
+- 新增 `*Id` 參數時要加 resolver，否則 `resolve.test.ts` 會失敗。
 
 **輸出格式**
 - `get_audit_log.changes` 直接回傳 API 原始格式（`key`／`old_value`／`new_value`），不是 discord.js 的 `old`／`new`。

@@ -11,10 +11,18 @@ export const loginHelp = (name: string) =>
     'Prompts for the token without echoing it; off a terminal, reads it from stdin.',
     '',
     'Options:',
-    '  --guild <id>     Default server to save along with the token',
-    '  --config <file>  Config file path',
-    '  -h, --help       Show help',
+    '  --guild <id|name>  Default server to save along with the token',
+    '  --config <file>    Config file path',
+    '  -h, --help         Show help',
   ].join('\n')
+
+// Call before sending a token: header errors quote the value, which would
+// print it.
+export const assertTokenShape = (token: string) => {
+  if (/[^\x21-\x7e]/.test(token)) {
+    throw new Error('Token contains whitespace or invalid characters.')
+  }
+}
 
 // Returns the process exit code: 0 ok, 2 cancelled. Throws on failure.
 export const runLogin = async (
@@ -52,23 +60,20 @@ export const runLogin = async (
   }
   const token = input.trim()
   if (!token) throw new Error('No token given.')
-  // Header errors quote the value, which would print the token.
-  if (/[^\x21-\x7e]/.test(token)) {
-    throw new Error('Token contains whitespace or invalid characters.')
-  }
+  assertTokenShape(token)
 
-  let guildId = values.guild?.trim()
-  if (!guildId && io.isTTY) {
+  let guild = values.guild?.trim()
+  if (!guild && io.isTTY) {
     const hint = saved?.guildId ? `Enter to keep ${saved.guildId}` : 'Enter to skip'
-    const answer = await io.ask(`Default server ID (${hint}): `)
+    const answer = await io.ask(`Default server ID or name (${hint}): `)
     if (answer === undefined) {
       io.stderr('Cancelled.')
       return 2
     }
-    guildId = answer.trim()
+    guild = answer.trim()
   }
 
-  const account = await login.verify(token, guildId || undefined)
+  const { account, guildId } = await login.verify(token, guild || undefined)
   const next = { ...saved, token, ...(guildId ? { guildId } : {}) }
   saveConfig({ ...config, [name]: next }, file)
 
