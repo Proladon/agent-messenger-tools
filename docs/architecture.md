@@ -61,4 +61,5 @@ export const deleteThing = tool({
 - 子命令與旗標由每個 tool 的 zod schema 經 `toJsonSchema` 產生（`cli/src/args.ts`）。
 - 參數在讀取 token 前先用 zod 驗證。
 - 確認提示印在 stderr，stdout 保持純 JSON。
-- 平台註冊在 `cli/src/platforms.ts`：每個平台提供 `tools`、`createContext`、`credentialsHelp`。
+- 平台註冊在 `cli/src/platforms.ts`：每個平台提供 `tools`、`createContext`、`credentialsHelp`，以及選填的 `login`。
+- `amt <platform> login`（`cli/src/login.ts`）：平台的 `login.verify` 驗證 token 成功後才寫入設定檔。刻意不提供 `--token` 旗標，避免 token 留在 shell history。

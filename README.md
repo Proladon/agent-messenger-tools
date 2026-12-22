@@ -82,7 +82,7 @@ const result = streamText({ model, tools, prompt })
 ### CLI
 
 ```powershell
-$env:DISCORD_TOKEN = '<bot token>'
+amt discord login   # 貼上 bot token，驗證後存進設定檔
 amt discord --help
 amt discord list-channels --guild 123456789012345678
 amt discord set-channel-permissions --channel-id 1… --target-id 2… --target-type role --allow ViewChannel,SendMessages
@@ -92,7 +92,8 @@ amt discord delete-channel --channel-id 1… --yes
 - 每個工具一個子命令，參數用 kebab-case 旗標（`channelId` → `--channel-id`）。陣列可重複或用逗號分隔，布林可用 `--no-xxx`，nullable 欄位傳 `null` 清除，也可以用 `--json '{...}'` 一次給整包參數。
 - 需要確認的操作：在終端機會詢問 `[y/N]`；非互動環境要加 `--yes`。
 - 結果以 JSON 輸出到 stdout。Exit code：0 成功、1 錯誤、2 取消。
-- Token：`DISCORD_TOKEN` 或設定檔的 `discord.token`。伺服器：`--guild`、`DISCORD_GUILD_ID` 或設定檔的 `discord.guildId`。
+- 登入：`amt discord login [--guild <id>]`，輸入時不會顯示 token；非互動環境從 stdin 讀取。token 以明文存在設定檔。
+- Token：`DISCORD_TOKEN`（優先）或設定檔的 `discord.token`。伺服器：`--guild`、`DISCORD_GUILD_ID` 或設定檔的 `discord.guildId`。
 - 設定檔路徑：`AMT_CONFIG`，預設 Windows 為 `%APPDATA%\agent-messenger-tools\config.json`，其他平台為 `~/.config/agent-messenger-tools/config.json`。
 
   ```json

@@ -30,3 +30,10 @@ export const loadConfig = (file = configPath()): CliConfig => {
     throw new Error(`Config file is not valid JSON: ${file}`)
   }
 }
+
+export const saveConfig = (config: CliConfig, file = configPath()) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 })
+  // `mode` only applies to new files; tighten an existing one too.
+  fs.chmodSync(file, 0o600)
+}

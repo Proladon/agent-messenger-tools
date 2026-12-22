@@ -4,6 +4,7 @@
 
 ```sh
 npm install -g @agent-messenger-tools/cli
+amt discord login
 amt discord --help
 ```
 

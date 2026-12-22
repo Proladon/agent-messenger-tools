@@ -1,4 +1,6 @@
-import readline from 'node:readline/promises'
+import { createInterface } from 'node:readline'
+import { Writable } from 'node:stream'
+import { text } from 'node:stream/consumers'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import {
@@ -15,6 +17,7 @@ import {
   toParams,
 } from './args.js'
 import { configPath, loadConfig } from './config.js'
+import { runLogin } from './login.js'
 import { platforms, type Platform } from './platforms.js'
 
 export type CliIo = {
@@ -22,8 +25,12 @@ export type CliIo = {
   stderr: (text: string) => void
   env: NodeJS.ProcessEnv
   isTTY: boolean
-  // Asks a yes/no question; only called when isTTY.
-  ask: (question: string) => Promise<string>
+  // Asks a question; undefined when cancelled. Only called when isTTY.
+  ask: (question: string) => Promise<string | undefined>
+  // Like ask, without echoing the answer.
+  askSecret: (question: string) => Promise<string | undefined>
+  // Reads piped stdin to the end; only called when not isTTY.
+  readStdin: () => Promise<string>
   // Defaults to the built-in platforms; tests inject fakes.
   platforms?: Record<string, Platform>
 }
@@ -69,6 +76,9 @@ const platformHelp = (name: string, platform: Platform) =>
     `Usage: amt ${name} <command> [options]`,
     '',
     'Commands:',
+    ...(platform.login
+      ? [`  ${'login'.padEnd(26)} Verify a bot token and save it to the config file`]
+      : []),
     ...platform.tools.map((tool) => {
       const mark = tool.confirm ? ' [confirm]' : ''
       return `  ${toKebab(tool.name).padEnd(26)} ${tool.description}${mark}`
@@ -106,7 +116,7 @@ const ttyConfirm =
       return false
     }
     const answer = await io.ask(`⚠️  ${summary}\nProceed? [y/N] `)
-    return /^y(es)?$/i.test(answer.trim())
+    return /^y(es)?$/i.test(answer?.trim() ?? '')
   }
 
 const describeError = (error: unknown) => {
@@ -132,6 +142,14 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
   if (!command || command === '--help' || command === '-h') {
     io.stdout(platformHelp(platformName, platform))
     return command ? 0 : 1
+  }
+  if (command === 'login' && platform.login) {
+    try {
+      return await runLogin(platformName, platform.login, rest, io)
+    } catch (error) {
+      io.stderr(`Error: ${describeError(error)}`)
+      return 1
+    }
   }
   const tool = findTool(platform, command)
   if (!tool) {
@@ -178,21 +196,37 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
   }
 }
 
+// Resolves to undefined when the prompt closes unanswered (Ctrl+C, Ctrl+D).
+const readAnswer = (question: string, output: Writable) =>
+  new Promise<string | undefined>((resolve) => {
+    const prompt = createInterface({ input: process.stdin, output, terminal: true })
+    prompt.once('close', () => resolve(undefined))
+    prompt.question(question, (answer) => {
+      resolve(answer)
+      prompt.close()
+    })
+  })
+
 export const processIo = (): CliIo => ({
   stdout: (text) => process.stdout.write(`${text}\n`),
   stderr: (text) => process.stderr.write(`${text}\n`),
   env: process.env,
   isTTY: !!process.stdin.isTTY && !!process.stderr.isTTY,
-  ask: async (question) => {
-    const prompt = readline.createInterface({
-      input: process.stdin,
-      // Prompts go to stderr so stdout stays pure JSON.
-      output: process.stderr,
-    })
-    try {
-      return await prompt.question(question)
-    } finally {
-      prompt.close()
+  // Prompts go to stderr so stdout stays pure JSON.
+  ask: (question) => readAnswer(question, process.stderr),
+  askSecret: async (question) => {
+    process.stderr.write(question)
+    // Swallows readline's echo of the typed characters.
+    const muted = new Writable({ write: (_chunk, _encoding, done) => done() })
+    const answer = await readAnswer('', muted)
+    process.stderr.write('\n')
+    return answer
+  },
+  readStdin: async () => {
+    // stdin is a terminal but stderr is not: typing here would echo the secret.
+    if (process.stdin.isTTY) {
+      throw new Error('Cannot prompt: stderr is not a terminal. Pipe the value to stdin.')
     }
+    return text(process.stdin)
   },
 })
