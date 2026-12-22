@@ -14,6 +14,8 @@ sdk-tools/                      tools → agent SDK
   pi/                           @agent-messenger-tools/pi       → @earendil-works/pi-agent-core 1.10.0 的 AgentTool
   vercel/                       @agent-messenger-tools/vercel   → Vercel AI SDK（ai 7.x）的 tool()
 cli/                            @agent-messenger-tools/cli      `amt`：每個 tool 一個子命令，由 zod schema 產生
+skills/                         給 agent 安裝的 skill（`npx skills add`），不發布到 npm
+  amt/                          教 agent 使用 `amt`
 docs/                           給維護者／agent 看的文件
 ```
 

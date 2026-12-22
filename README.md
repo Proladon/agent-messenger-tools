@@ -24,6 +24,16 @@ amt discord --help
 npx @agent-messenger-tools/cli discord --help
 ```
 
+Agent skill（教 agent 正確使用 `amt`，支援 Claude Code、Codex 等）：
+
+```powershell
+npx skills add Proladon/agent-messenger-tools      # 裝到目前專案
+npx skills add Proladon/agent-messenger-tools -g   # 裝到使用者層級
+npx skills update amt                              # 更新
+```
+
+內容見 [skills/amt/SKILL.md](skills/amt/SKILL.md)。Token 由你自己用 `amt discord login` 設定，不要貼給 agent。
+
 | 套件 | 用途 |
 | --- | --- |
 | `@agent-messenger-tools/discord` | Discord 工具 |
