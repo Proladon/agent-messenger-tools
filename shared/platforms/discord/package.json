@@ -1,6 +1,6 @@
 {
   "name": "@agent-messenger-tools/discord",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Discord server management tools for AI agents",
   "license": "MIT",
   "repository": {
