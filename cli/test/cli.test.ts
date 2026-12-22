@@ -4,7 +4,15 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { defineTool, toJsonSchema } from '@agent-messenger-tools/core'
-import { fieldsOf, run, toParams, type CliIo, type Platform } from '../src/index.js'
+import {
+  credentialScope,
+  fieldsOf,
+  platforms,
+  run,
+  toParams,
+  type CliIo,
+  type Platform,
+} from '../src/index.js'
 
 const params = z.object({
   channelId: z.string(),
@@ -212,10 +220,175 @@ describe('login', () => {
     expect(err.join()).toContain('FAKE_TOKEN')
   })
 
+  // Tokens "a…" and "b…" belong to two different bots; "revoked" to none.
+  const twoBots = (overrides: Partial<CliIo> = {}) => {
+    const base = setup(overrides)
+    base.verify.mockImplementation(async (token, guild) => {
+      if (token === 'revoked') throw new Error('rejected')
+      return { account: { id: token[0]!, username: `bot-${token[0]}` }, guildId: guild }
+    })
+    return base
+  }
+
+  it('saves a named account next to the others', async () => {
+    seed(JSON.stringify({ fake: { token: 'a1', guildId: '9', accounts: { x: { token: 'a2' } } } }))
+    const { io, out } = twoBots({ readStdin: async () => 'b1' })
+    expect(await run(['fake', 'login', '--account', 'work', '--guild', '7'], io)).toBe(0)
+    expect(saved().fake).toEqual({
+      token: 'a1',
+      guildId: '9',
+      accounts: { x: { token: 'a2' }, work: { token: 'b1', guildId: '7' } },
+    })
+    expect(JSON.parse(out[0]!)).toMatchObject({ savedAs: 'work', account: { username: 'bot-b' } })
+  })
+
+  it('keeps named accounts when the default logs in again', async () => {
+    const accounts = { work: { token: 'b1' } }
+    seed(JSON.stringify({ fake: { token: 'a1', guildId: '9', accounts } }))
+    const { io } = twoBots({ readStdin: async () => 'a2' })
+    expect(await run(['fake', 'login'], io)).toBe(0)
+    expect(saved().fake).toEqual({ token: 'a2', guildId: '9', accounts })
+  })
+
+  it('does not replace a different working bot unasked', async () => {
+    const before = { fake: { token: 'a1', accounts: { work: { token: 'a1' } } } }
+    for (const args of [[], ['--account', 'work']]) {
+      seed(JSON.stringify(before))
+      const { io, err } = twoBots({ readStdin: async () => 'b1' })
+      expect(await run(['fake', 'login', ...args], io)).toBe(2)
+      expect(err.join()).toContain('bot-a')
+      expect(err.join()).toContain('--account')
+      expect(saved()).toEqual(before)
+    }
+    const tty = twoBots({
+      isTTY: true,
+      askSecret: async () => 'b1',
+      ask: async (question) => (question.includes('Replace') ? 'n' : ''),
+    })
+    expect(await run(['fake', 'login'], tty.io)).toBe(2)
+    expect(saved()).toEqual(before)
+  })
+
+  it('replaces a different bot with --yes, or a dead token right away', async () => {
+    for (const [token, args] of [['a1', ['--yes']], ['revoked', []]] as const) {
+      seed(JSON.stringify({ fake: { token } }))
+      const { io } = twoBots({ readStdin: async () => 'b1' })
+      expect(await run(['fake', 'login', ...args], io)).toBe(0)
+      expect(saved().fake.token).toBe('b1')
+    }
+  })
+
+  it('keeps a server saved without a token', async () => {
+    seed(JSON.stringify({ fake: { guildId: '9' } }))
+    const { io } = setup()
+    expect(await run(['fake', 'login'], io)).toBe(0)
+    expect(saved().fake).toEqual({ token: 'secret', guildId: '9' })
+  })
+
+  it('switches the default account and back', async () => {
+    const before = { fake: { token: 'a1', guildId: '9', accounts: { work: { token: 'b1' } } } }
+    seed(JSON.stringify({ ...before, other: { token: 'o' } }))
+    const { io, out, verify } = setup()
+    expect(await run(['fake', 'use', 'work'], io)).toBe(0)
+    expect(JSON.parse(out[0]!)).toMatchObject({ ok: true, defaultAccount: 'work' })
+    expect(saved()).toEqual({
+      other: { token: 'o' },
+      fake: { ...before.fake, defaultAccount: 'work' },
+    })
+    expect(await run(['fake', 'use', 'default'], io)).toBe(0)
+    expect(saved()).toEqual({ ...before, other: { token: 'o' } })
+    expect(verify).not.toHaveBeenCalled()
+  })
+
+  it('logs in to the default account that was chosen', async () => {
+    const accounts = { work: { token: 'b1', guildId: '7' } }
+    seed(JSON.stringify({ fake: { token: 'a1', defaultAccount: 'work', accounts } }))
+    const { io } = twoBots({ readStdin: async () => 'b2' })
+    expect(await run(['fake', 'login'], io)).toBe(0)
+    expect(saved().fake).toEqual({
+      token: 'a1',
+      defaultAccount: 'work',
+      accounts: { work: { token: 'b2', guildId: '7' } },
+    })
+  })
+
+  it('refuses to switch to an unknown account', async () => {
+    const before = { fake: { guildId: '9', accounts: { work: { token: 'b1' } } } }
+    seed(JSON.stringify(before))
+    for (const args of [['nope'], ['default'], ['constructor'], ['work', 'x'], []]) {
+      const { io } = setup()
+      expect(await run(['fake', 'use', ...args], io)).toBe(1)
+      expect(saved()).toEqual(before)
+    }
+  })
+
+  it('warns when an env token overrides the chosen default', async () => {
+    seed(JSON.stringify({ fake: { accounts: { work: { token: 'b1' } } } }))
+    const { io, err } = setup({ env: { AMT_CONFIG: file, FAKE_TOKEN: 'x' } })
+    expect(await run(['fake', 'use', 'work'], io)).toBe(0)
+    expect(err.join()).toContain('FAKE_TOKEN')
+  })
+
+  it('rejects bad account names', async () => {
+    for (const name of ['', 'two words', '__proto__', '--x']) {
+      const { io, verify } = setup()
+      expect(await run(['fake', 'login', `--account=${name}`], io)).toBe(1)
+      expect(verify).not.toHaveBeenCalled()
+    }
+  })
+
   it('is unknown on platforms without login', async () => {
     const { io, err } = fakeIo()
     expect(await run(['fake', 'login'], io)).toBe(1)
     expect(err[0]).toContain('Unknown command')
+  })
+})
+
+describe('--account', () => {
+  const config = {
+    discord: { token: 'main', guildId: '1', accounts: { work: { token: 'w', guildId: '2' } } },
+  }
+  const env = { DISCORD_TOKEN: 'env', DISCORD_GUILD_ID: '3' }
+  const scope = (account?: string) => credentialScope('discord', account, config, env)
+
+  it('uses the environment only when no account is named', () => {
+    expect(scope()).toEqual({ saved: config.discord, env })
+    expect(scope('work')).toEqual({ saved: { token: 'w', guildId: '2' }, env: {} })
+    expect(scope('default')).toEqual({ saved: config.discord, env: {} })
+  })
+
+  it('follows the chosen default', () => {
+    const chosen = { discord: { ...config.discord, defaultAccount: 'work' } }
+    expect(credentialScope('discord', undefined, chosen, env)).toEqual({
+      saved: { token: 'w', guildId: '2' },
+      env,
+    })
+    expect(credentialScope('discord', 'default', chosen, env).saved?.token).toBe('main')
+  })
+
+  it('fails on unknown names instead of falling back', () => {
+    for (const name of ['nope', '', 'constructor']) {
+      expect(() => scope(name)).toThrow('saved: default, work')
+    }
+  })
+
+  it('is passed to the platform', async () => {
+    const { io } = fakeIo()
+    const createContext = vi.fn(() => ({}))
+    io.platforms!.fake!.createContext = createContext
+    expect(await run(['fake', 'delete-thing', '--id', 'x', '--yes', '--account', 'work'], io)).toBe(0)
+    expect(createContext).toHaveBeenCalledWith(
+      expect.objectContaining({ account: 'work' }),
+      {},
+      io.env,
+    )
+  })
+
+  it('points at saved accounts when there is no default', async () => {
+    const { createContext } = platforms.discord!
+    const named = { discord: { accounts: { work: { token: 'w' } } } }
+    await expect(createContext({}, named, {})).rejects.toThrow('--account <work>')
+    await expect(createContext({ account: 'work' }, named, env)).rejects.toThrow('No server')
   })
 })
 
@@ -380,6 +553,39 @@ describe('auth status', () => {
     expect(code).toBe(1)
     expect(platforms.a.account.username).toBe('bot')
     expect(platforms.a.server).toMatchObject({ status: 'error', error: 'not in server' })
+  })
+
+  it('checks named accounts without the environment', async () => {
+    const accounts = { work: { token: 'w', guildId: '5' }, old: { token: 'bad' } }
+    const { code, platforms, text } = await status({ a: { accounts } }, { A_TOKEN: 'env' })
+    expect(code).toBe(1)
+    expect(platforms.a).toMatchObject({
+      status: 'ok',
+      tokenSource: 'A_TOKEN',
+      accounts: {
+        work: { status: 'ok', tokenSource: 'config', server: { source: 'config' } },
+        old: { status: 'error', hint: 'Run "amt a login --account old"' },
+      },
+    })
+    expect(text).not.toContain('"bad"')
+  })
+
+  it('puts the chosen default on top and lists the rest', async () => {
+    const a = { token: 'm', defaultAccount: 'work', accounts: { work: { token: 'w', guildId: '5' } } }
+    const { platforms } = await status({ a })
+    expect(platforms.a).toMatchObject({ defaultAccount: 'work', server: { value: '5' } })
+    expect(Object.keys(platforms.a.accounts)).toEqual(['default'])
+
+    const overridden = await status({ a }, { A_TOKEN: 'env' })
+    expect(overridden.platforms.a.tokenSource).toBe('A_TOKEN')
+    expect(Object.keys(overridden.platforms.a.accounts)).toEqual(['default', 'work'])
+  })
+
+  it('is fine with named accounts only', async () => {
+    const { code, platforms } = await status({ a: { accounts: { work: { token: 'w' } } } })
+    expect(code).toBe(0)
+    expect(platforms.a.status).toBe('not_configured')
+    expect(platforms.a.hint).toContain('--account')
   })
 
   it('exits 1 when nothing is configured', async () => {

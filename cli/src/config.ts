@@ -2,8 +2,19 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-// { "discord": { "token": "...", "guildId": "..." } }
-export type CliConfig = Record<string, Record<string, string | undefined> | undefined>
+export type SavedAccount = { token?: string; guildId?: string }
+
+// The account named "default" sits at the top level, others under "accounts".
+// "defaultAccount" names the one used without --account, if not "default":
+// { "discord": { "token": "...", "guildId": "...", "accounts": { "work": { "token": "..." } } } }
+export type PlatformConfig = SavedAccount & {
+  defaultAccount?: string
+  accounts?: Record<string, SavedAccount>
+}
+
+export type CliConfig = Record<string, PlatformConfig | undefined>
+
+export const DEFAULT_ACCOUNT = 'default'
 
 // Kept in the user's config directory, never in a repo, so a token can't be
 // committed by accident.
@@ -30,6 +41,35 @@ export const loadConfig = (file = configPath()): CliConfig => {
     throw new Error(`Config file is not valid JSON: ${file}`)
   }
 }
+
+// The account used when none is named.
+export const currentAccount = (saved: PlatformConfig | undefined) =>
+  saved?.defaultAccount ?? DEFAULT_ACCOUNT
+
+// May lack a token: the server can be saved while the token comes from the
+// environment. Use accountNames to tell which accounts are logged in.
+export const findAccount = (
+  saved: PlatformConfig | undefined,
+  name: string,
+): SavedAccount | undefined => {
+  if (name === DEFAULT_ACCOUNT) return saved
+  const accounts = saved?.accounts ?? {}
+  return Object.hasOwn(accounts, name) ? accounts[name] : undefined
+}
+
+export const accountNames = (saved: PlatformConfig | undefined) => [
+  ...(saved?.token ? [DEFAULT_ACCOUNT] : []),
+  ...Object.keys(saved?.accounts ?? {}),
+]
+
+export const withAccount = (
+  saved: PlatformConfig | undefined,
+  name: string,
+  account: SavedAccount,
+): PlatformConfig =>
+  name === DEFAULT_ACCOUNT
+    ? { ...saved, ...account }
+    : { ...saved, accounts: { ...saved?.accounts, [name]: account } }
 
 export const saveConfig = (config: CliConfig, file = configPath()) => {
   fs.mkdirSync(path.dirname(file), { recursive: true })

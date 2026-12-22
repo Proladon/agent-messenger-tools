@@ -6,9 +6,9 @@ import {
   resolveGuildId,
   type DiscordContext,
 } from '@agent-messenger-tools/discord'
-import type { CliConfig } from './config.js'
+import { accountNames, currentAccount, findAccount, type CliConfig } from './config.js'
 
-export type PlatformFlags = { guild?: string; reason?: string }
+export type PlatformFlags = { account?: string; guild?: string; reason?: string }
 
 export type PlatformLogin = {
   // Env vars that take precedence over the saved token and server.
@@ -57,6 +57,30 @@ export const findCredential = (
   return saved ? { value: saved, source: 'config' } : undefined
 }
 
+// Throws unless the account has been saved.
+export const assertAccount = (platform: string, account: string, config: CliConfig) => {
+  const names = accountNames(config[platform])
+  if (!names.includes(account)) {
+    throw new Error(
+      `No saved ${platform} account "${account}" (saved: ${names.join(', ') || 'none'}). Run "amt ${platform} login --account <name>" to add one.`,
+    )
+  }
+}
+
+// The saved account and environment to take credentials from. Naming an account
+// shuts the environment out: its token would act as a different bot.
+export const credentialScope = (
+  platform: string,
+  account: string | undefined,
+  config: CliConfig,
+  env: NodeJS.ProcessEnv,
+) => {
+  const saved = config[platform]
+  if (account === undefined) return { saved: findAccount(saved, currentAccount(saved)), env }
+  assertAccount(platform, account, config)
+  return { saved: findAccount(saved, account), env: {} as NodeJS.ProcessEnv }
+}
+
 const required = (value: string | undefined, message: string) => {
   if (!value) throw new Error(message)
   return value
@@ -88,8 +112,9 @@ export const platforms: Record<string, Platform> = {
     description: 'Discord server management over the REST API',
     tools: discordTools,
     credentialsHelp: [
-      'Token:  $DISCORD_TOKEN, or "discord.token" in the config file (saved by "amt discord login")',
-      'Server: --guild <id|name>, $DISCORD_GUILD_ID, or "discord.guildId" in the config file',
+      'Account: --account <name> uses only what "amt discord login --account <name>" saved; without it:',
+      'Token:  $DISCORD_TOKEN, or the default account (chosen with "amt discord use <name>")',
+      'Server: --guild <id|name>, $DISCORD_GUILD_ID, or the server saved with that account',
     ].join('\n'),
     login: {
       tokenEnv: 'DISCORD_TOKEN',
@@ -98,14 +123,20 @@ export const platforms: Record<string, Platform> = {
     },
     resolverFor: discordNameResolver,
     createContext: async (flags, config, env): Promise<DiscordContext> => {
+      const scope = credentialScope('discord', flags.account, config, env)
+      const names = accountNames(config.discord)
       const token = required(
-        findCredential(env, 'DISCORD_TOKEN', config.discord?.token)?.value,
-        'No Discord bot token: run "amt discord login" or set DISCORD_TOKEN',
+        findCredential(scope.env, 'DISCORD_TOKEN', scope.saved?.token)?.value,
+        `No Discord bot token: run "amt discord login" or set DISCORD_TOKEN${
+          names.length ? `, or pass --account <${names.join('|')}>` : ''
+        }`,
       )
       const guild = required(
         flags.guild ||
-          findCredential(env, 'DISCORD_GUILD_ID', config.discord?.guildId)?.value,
-        'No server: pass --guild <id|name>, set DISCORD_GUILD_ID, or "discord.guildId" in the config file',
+          findCredential(scope.env, 'DISCORD_GUILD_ID', scope.saved?.guildId)?.value,
+        flags.account === undefined
+          ? 'No server: pass --guild <id|name>, set DISCORD_GUILD_ID, or save one with "amt discord login"'
+          : `No server: pass --guild <id|name>; account "${flags.account}" has no default server`,
       )
       const rest = createRest(token)
       return {

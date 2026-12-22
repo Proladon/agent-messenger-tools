@@ -1,5 +1,13 @@
 import { parseArgs } from 'node:util'
-import { configPath, loadConfig, type CliConfig } from './config.js'
+import {
+  accountNames,
+  configPath,
+  currentAccount,
+  findAccount,
+  loadConfig,
+  type PlatformConfig,
+  type SavedAccount,
+} from './config.js'
 import { assertTokenShape } from './login.js'
 import type { CliIo } from './main.js'
 import { findCredential, type Platform, type PlatformLogin } from './platforms.js'
@@ -8,6 +16,8 @@ export const AUTH_HELP = [
   'Usage: amt auth status [options]',
   '',
   'Show, for every platform, where its token comes from and whether it works.',
+  'The top level is what commands use by default; "accounts" lists the other',
+  'saved ones, to pick with --account <name>.',
   'Exits 1 when nothing is set up or something that is set up does not work.',
   '',
   'Options:',
@@ -15,7 +25,7 @@ export const AUTH_HELP = [
   '  -h, --help       Show help',
 ].join('\n')
 
-type PlatformStatus = {
+type AccountStatus = {
   status: 'ok' | 'error' | 'not_configured'
   // An environment variable name, or "config". Never the token itself.
   tokenSource?: string
@@ -25,21 +35,26 @@ type PlatformStatus = {
   hint?: string
 }
 
+type PlatformStatus = AccountStatus & {
+  // Both only when named accounts exist.
+  defaultAccount?: string
+  accounts?: Record<string, AccountStatus>
+}
+
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
-const statusOf = async (
-  name: string,
+const accountStatus = async (
   login: PlatformLogin,
-  config: CliConfig,
+  saved: SavedAccount | undefined,
   env: NodeJS.ProcessEnv,
-): Promise<PlatformStatus> => {
-  const hint = `Run "amt ${name} login"`
-  const token = findCredential(env, login.tokenEnv, config[name]?.token)
+  hint: string,
+): Promise<AccountStatus> => {
+  const token = findCredential(env, login.tokenEnv, saved?.token)
   if (!token) return { status: 'not_configured', hint }
 
   const tokenSource = token.source
-  let account: PlatformStatus['account']
+  let account: AccountStatus['account']
   try {
     assertTokenShape(token.value)
     account = (await login.verify(token.value)).account
@@ -53,7 +68,7 @@ const statusOf = async (
     }
   }
 
-  const guild = findCredential(env, login.guildEnv, config[name]?.guildId)
+  const guild = findCredential(env, login.guildEnv, saved?.guildId)
   // Optional: every command also takes --guild.
   if (!guild) return { status: 'ok', tokenSource, account }
   try {
@@ -69,6 +84,40 @@ const statusOf = async (
     }
     return { status: 'error', tokenSource, account, server }
   }
+}
+
+const platformStatus = async (
+  name: string,
+  login: PlatformLogin,
+  saved: PlatformConfig | undefined,
+  env: NodeJS.ProcessEnv,
+): Promise<PlatformStatus> => {
+  const command = `amt ${name} login`
+  const defaultAccount = currentAccount(saved)
+  const several = Object.keys(saved?.accounts ?? {}).length > 0
+  // With a token in the environment, the top level isn't the default account,
+  // so that one is listed too.
+  const envToken = !!findCredential(env, login.tokenEnv, undefined)
+  const listed = several
+    ? accountNames(saved).filter((account) => envToken || account !== defaultAccount)
+    : []
+  const [current, ...others] = await Promise.all([
+    accountStatus(
+      login,
+      findAccount(saved, defaultAccount),
+      env,
+      `Run "${command}"${
+        listed.length ? `, pass --account <name>, or choose a default with "amt ${name} use <name>"` : ''
+      }`,
+    ),
+    // The environment never applies to an account picked by name.
+    ...listed.map((account) =>
+      accountStatus(login, findAccount(saved, account), {}, `Run "${command} --account ${account}"`),
+    ),
+  ])
+  if (!several) return current
+  const accounts = Object.fromEntries(listed.map((account, i) => [account, others[i]!]))
+  return { defaultAccount, ...current, accounts }
 }
 
 // Returns the process exit code. Throws on bad options or a broken config.
@@ -99,13 +148,16 @@ export const runAuth = async (
   const entries = await Promise.all(
     Object.entries(available).flatMap(([name, { login }]) =>
       login
-        ? [statusOf(name, login, config, io.env).then((status) => [name, status] as const)]
+        ? [platformStatus(name, login, config[name], io.env).then((status) => [name, status] as const)]
         : [],
     ),
   )
   io.stdout(
     JSON.stringify({ config: file, platforms: Object.fromEntries(entries) }, null, 2),
   )
-  const statuses = entries.map(([, { status }]) => status)
+  const statuses = entries.flatMap(([, { status, accounts }]) => [
+    status,
+    ...Object.values(accounts ?? {}).map((account) => account.status),
+  ])
   return statuses.includes('ok') && !statuses.includes('error') ? 0 : 1
 }

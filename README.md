@@ -93,6 +93,9 @@ const result = streamText({ model, tools, prompt })
 
 ```powershell
 amt discord login   # 貼上 bot token，驗證後存進設定檔
+amt discord login --account work   # 再登入另一個 bot，取名 work
+amt discord list-channels --account work
+amt discord use work   # 把 work 設為 Discord 的預設帳號
 amt auth status     # 所有渠道的授權狀況
 amt discord --help
 amt discord list-channels --guild 123456789012345678
@@ -112,12 +115,24 @@ amt discord delete-channel --channel-id 1… --yes
   - 訊息沒有名稱，`--message` 只收 ID；已封存的討論串也只能用 ID。
 - `read-messages` 的時間要帶時區，包含 `--since`、不含 `--until`，會自動翻頁到 `--limit`（預設 30，最多 1000）。回傳 `{ hasMore, messages }`；`hasMore` 為 `true` 表示範圍內還有更多，用 `--before <最舊一則的 ID>` 接著查。
 - 登入：`amt discord login [--guild <id|name>]`，輸入時不會顯示 token；非互動環境從 stdin 讀取。token 以明文存在設定檔。
-- 授權狀況：`amt auth status` 列出每個渠道的 token 來源（環境變數或設定檔）、是否有效、bot 帳號與預設伺服器，不會印出 token。有設定的渠道全部正常時 exit 0；任一個失效，或完全沒設定時 exit 1。
-- Token：`DISCORD_TOKEN`（優先）或設定檔的 `discord.token`。伺服器（ID 或名稱）：`--guild`、`DISCORD_GUILD_ID` 或設定檔的 `discord.guildId`。
+- 多帳號：`amt discord login --account <name>` 可同時保存多個 bot，各有自己的 token 與預設伺服器；之後每個指令用 `--account <name>` 選擇。沒加就用預設帳號。
+  - 切換預設帳號：`amt discord use <name>`，每個渠道各自設定。沒取名的帳號叫 `default`，用 `amt discord use default` 切回去。設了 `DISCORD_TOKEN` 時仍以環境變數優先。
+  - `amt discord login` 沒加 `--account` 時，更新的是目前的預設帳號。
+  - 指定 `--account` 時只用該帳號存的 token 與伺服器，忽略 `DISCORD_TOKEN` 和 `DISCORD_GUILD_ID`；`--guild` 仍可覆蓋伺服器。名稱不存在就報錯。
+  - 用同一個名稱登入不同的 bot 時會先詢問是否取代；非互動環境要加 `--yes`，否則 exit 2、不做變更。
+- 授權狀況：`amt auth status` 列出每個渠道的 token 來源（環境變數或設定檔）、是否有效、bot 帳號與預設伺服器，不會印出 token。最上層是沒加 `--account` 時使用的帳號，其他帳號列在 `accounts`，`defaultAccount` 是目前的預設帳號名稱。有設定的帳號全部正常時 exit 0；任一個失效，或完全沒設定時 exit 1。
+- 沒加 `--account` 時，token 取自 `DISCORD_TOKEN`（優先）或預設帳號；伺服器（ID 或名稱）取自 `--guild`、`DISCORD_GUILD_ID` 或預設帳號。
 - 設定檔路徑：`AMT_CONFIG`，預設 Windows 為 `%APPDATA%\agent-messenger-tools\config.json`，其他平台為 `~/.config/agent-messenger-tools/config.json`。
 
   ```json
-  { "discord": { "token": "...", "guildId": "123456789012345678" } }
+  {
+    "discord": {
+      "token": "...",
+      "guildId": "123456789012345678",
+      "defaultAccount": "work",
+      "accounts": { "work": { "token": "...", "guildId": "234567890123456789" } }
+    }
+  }
   ```
 
 ## 文件

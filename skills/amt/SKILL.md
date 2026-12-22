@@ -20,9 +20,10 @@ amt discord <command> --help   # its flags, choices and defaults
 amt auth status
 ```
 
-Exit 0 means the bot works. Go on once the output also shows the right `server`, or you know which one to pass with `--guild <id|name>`.
+Exit 0 means every bot that is set up works. Go on once the output also shows the right `server`, or you know which one to pass with `--guild <id|name>`.
 
 - **`amt` not found**: run it as `npx -y @agent-messenger-tools/cli …`, or offer the user `npm install -g @agent-messenger-tools/cli`. Needs Node 20+.
+- **Several bots**: the top level is the bot used by default, `accounts` lists the others. Add `--account <name>` to every command to act as one of those. Leave `amt discord use <name>` to a user who asks for it: it changes the default for everything else that runs `amt`. When the request doesn't make clear which bot to use, ask the user. A broken account you don't need is no obstacle.
 - **Token missing or rejected**: pass the output's `hint` on to the user, who fixes it in their own terminal (`amt discord login`, or `npx -y @agent-messenger-tools/cli discord login` without a global install), then check again. The token is a secret that stays between the user and that prompt: keep it out of the chat and out of your commands, and leave the config file unopened, since it holds the token in plain text.
 - **Token fine, `server` in error**: the saved default server is wrong. Pass `--guild <id|name>` instead, or ask the user to correct it.
 
@@ -81,7 +82,7 @@ Send a message. Use `=` when a value starts with `-`. Mentions ping no one unles
 amt discord send-message --channel general --content="- first item"
 ```
 
-Make a channel private to one role. Quote `@everyone`, which PowerShell would otherwise expand. Allow the role and the bot itself first and deny last; a bot that locks itself out cannot undo it. The bot's ID is `account.id` in `amt auth status`:
+Make a channel private to one role. Quote `@everyone`, which PowerShell would otherwise expand. Allow the role and the bot itself first and deny last; a bot that locks itself out cannot undo it. The bot's ID is `account.id` in `amt auth status` (under `accounts.<name>` when using `--account`):
 
 ```sh
 amt discord set-channel-permissions --channel staff --target Mod --target-type role --allow ViewChannel

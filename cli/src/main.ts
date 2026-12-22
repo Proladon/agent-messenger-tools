@@ -20,6 +20,7 @@ import { runAuth } from './auth.js'
 import { configPath, loadConfig } from './config.js'
 import { runLogin } from './login.js'
 import { platforms, type Platform } from './platforms.js'
+import { runUse } from './use.js'
 
 export type CliIo = {
   stdout: (text: string) => void
@@ -39,6 +40,7 @@ export type CliIo = {
 const GLOBAL_OPTIONS = {
   help: { type: 'boolean', short: 'h' },
   yes: { type: 'boolean', short: 'y' },
+  account: { type: 'string' },
   guild: { type: 'string' },
   reason: { type: 'string' },
   json: { type: 'string' },
@@ -47,6 +49,7 @@ const GLOBAL_OPTIONS = {
 
 const GLOBAL_HELP = [
   'Global options:',
+  '  --account <name>   Saved account to act as (names: "amt auth status")',
   '  --guild <id|name>  Server to act on',
   '  --reason <text>    Audit log reason',
   "  --json '<obj>'     Params as JSON (flags override it)",
@@ -80,7 +83,10 @@ const platformHelp = (name: string, platform: Platform) =>
     '',
     'Commands:',
     ...(platform.login
-      ? [`  ${'login'.padEnd(26)} Verify a bot token and save it to the config file`]
+      ? [
+          `  ${'login'.padEnd(26)} Verify a bot token and save it to the config file`,
+          `  ${'use'.padEnd(26)} Choose the default account`,
+        ]
       : []),
     ...platform.tools.map((tool) => {
       const mark = tool.confirm ? ' [confirm]' : ''
@@ -167,6 +173,14 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
       return 1
     }
   }
+  if (command === 'use' && platform.login) {
+    try {
+      return runUse(platformName, platform.login, rest, io)
+    } catch (error) {
+      io.stderr(`Error: ${describeError(error)}`)
+      return 1
+    }
+  }
   const tool = findTool(platform, command)
   if (!tool) {
     io.stderr(`Unknown command "${command}". Run "amt ${platformName} --help".`)
@@ -204,7 +218,7 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
 
     const config = loadConfig(values.config ?? configPath(io.env))
     const ctx = await platform.createContext(
-      { guild: values.guild, reason: values.reason },
+      { account: values.account, guild: values.guild, reason: values.reason },
       config,
       io.env,
     )
