@@ -19,6 +19,7 @@ import {
 import { runAuth } from './auth.js'
 import { configPath, loadConfig } from './config.js'
 import { runLogin } from './login.js'
+import { runLogout } from './logout.js'
 import { platforms, type Platform } from './platforms.js'
 import { runUse } from './use.js'
 
@@ -85,6 +86,7 @@ const platformHelp = (name: string, platform: Platform) =>
     ...(platform.login
       ? [
           `  ${'login'.padEnd(26)} Verify a bot token and save it to the config file`,
+          `  ${'logout'.padEnd(26)} Delete a saved account from the config file [confirm]`,
           `  ${'use'.padEnd(26)} Choose the default account`,
         ]
       : []),
@@ -168,6 +170,14 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
   if (command === 'login' && platform.login) {
     try {
       return await runLogin(platformName, platform.login, rest, io)
+    } catch (error) {
+      io.stderr(`Error: ${describeError(error)}`)
+      return 1
+    }
+  }
+  if (command === 'logout' && platform.login) {
+    try {
+      return await runLogout(platformName, platform.login, rest, io)
     } catch (error) {
       io.stderr(`Error: ${describeError(error)}`)
       return 1

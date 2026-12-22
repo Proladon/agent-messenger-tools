@@ -67,4 +67,4 @@ export const deleteThing = tool({
 - 平台註冊在 `cli/src/platforms.ts`：每個平台提供 `tools`、`createContext`、`credentialsHelp`，以及選填的 `login`、`resolverFor`。
 - `amt auth status`（`cli/src/auth.ts`）：對每個有 `login` 的平台檢查每個帳號的 token 與預設伺服器。`auth` 因此是保留字，不能當平台名稱。
 - `amt <platform> login`（`cli/src/login.ts`）：平台的 `login.verify` 驗證 token 成功後才寫入設定檔。刻意不提供 `--token` 旗標，避免 token 留在 shell history。
-- 多帳號：名為 `default` 的帳號存在設定檔的 `<platform>` 最上層（和舊格式相同），其他帳號存在 `<platform>.accounts.<name>`。`amt <platform> use`（`cli/src/use.ts`）把沒加 `--account` 時要用的名稱寫進 `<platform>.defaultAccount`，沒有這個欄位就是 `default`。平台的 `createContext` 用 `credentialScope` 取得憑證；指定 `--account` 時不看環境變數，避免用錯 bot。
+- 多帳號：名為 `default` 的帳號存在設定檔的 `<platform>` 最上層（和舊格式相同），其他帳號存在 `<platform>.accounts.<name>`。`amt <platform> use`（`cli/src/use.ts`）把沒加 `--account` 時要用的名稱寫進 `<platform>.defaultAccount`，沒有這個欄位就是 `default`。`logout`（`cli/src/logout.ts`）刪掉目前的預設帳號時會保留 `defaultAccount`，讓指令報錯，而不是悄悄換成另一個 bot。平台的 `createContext` 用 `credentialScope` 取得憑證；指定 `--account` 時不看環境變數，避免用錯 bot。

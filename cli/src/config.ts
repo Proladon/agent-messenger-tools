@@ -71,6 +71,23 @@ export const withAccount = (
     ? { ...saved, ...account }
     : { ...saved, accounts: { ...saved?.accounts, [name]: account } }
 
+// Undefined when nothing is left. While accounts remain, "defaultAccount" stays even if it
+// named the removed one: commands should fail, not switch to another bot.
+export const withoutAccount = (
+  saved: PlatformConfig | undefined,
+  name: string,
+): PlatformConfig | undefined => {
+  const { [name]: _removed, ...accounts } = saved?.accounts ?? {}
+  const next: PlatformConfig = {
+    ...saved,
+    ...(name === DEFAULT_ACCOUNT ? { token: undefined, guildId: undefined } : {}),
+    accounts: Object.keys(accounts).length ? accounts : undefined,
+  }
+  if (accountNames(next).length) return next
+  // A server saved for use with a token from the environment.
+  return next.guildId ? { guildId: next.guildId } : undefined
+}
+
 export const saveConfig = (config: CliConfig, file = configPath()) => {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 })

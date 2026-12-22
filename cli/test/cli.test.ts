@@ -322,6 +322,72 @@ describe('login', () => {
     }
   })
 
+  it('logs out of the default account, or a named one', async () => {
+    const work = { token: 'b1', guildId: '7' }
+    const fake = { token: 'a1', guildId: '9', accounts: { work } }
+    const logout = async (config: object, ...args: string[]) => {
+      seed(JSON.stringify({ other: { token: 'o' }, fake: config }))
+      const { io, out, err, verify } = setup()
+      expect(await run(['fake', 'logout', '--yes', ...args], io)).toBe(0)
+      expect(verify).not.toHaveBeenCalled()
+      const { other, ...rest } = saved()
+      expect(other).toEqual({ token: 'o' })
+      return { config: rest, result: JSON.parse(out[0]!), err: err.join() }
+    }
+
+    const named = await logout(fake, '--account', 'work')
+    expect(named.config).toEqual({ fake: { token: 'a1', guildId: '9' } })
+    expect(named.result).toMatchObject({ ok: true, loggedOut: 'work', remaining: ['default'] })
+    expect(named.err).toBe('')
+
+    const unnamed = await logout(fake)
+    expect(unnamed.config).toEqual({ fake: { accounts: { work } } })
+    expect(unnamed.err).toContain('amt fake use')
+
+    // Must not fall back to the other bot.
+    const chosen = await logout({ ...fake, defaultAccount: 'work' })
+    expect(chosen.config).toEqual({ fake: { token: 'a1', guildId: '9', defaultAccount: 'work' } })
+    expect(chosen.err).toContain('saved: default')
+
+    const last = await logout({ defaultAccount: 'work', accounts: { work } })
+    expect(last.config).toEqual({})
+    expect(last.err).toBe('')
+
+    // A server saved without a token isn't part of the named account.
+    const server = await logout({ guildId: '9', defaultAccount: 'work', accounts: { work } })
+    expect(server.config).toEqual({ fake: { guildId: '9' } })
+  })
+
+  it('asks before logging out', async () => {
+    const before = { fake: { token: 'a1' } }
+    seed(JSON.stringify(before))
+    const piped = setup()
+    expect(await run(['fake', 'logout'], piped.io)).toBe(2)
+    expect(piped.err.join()).toContain('--yes')
+    for (const answer of ['', 'n', undefined]) {
+      expect(await run(['fake', 'logout'], setup({ isTTY: true, ask: async () => answer }).io)).toBe(2)
+    }
+    expect(saved()).toEqual(before)
+    expect(await run(['fake', 'logout'], setup({ isTTY: true, ask: async () => 'y' }).io)).toBe(0)
+    expect(saved()).toEqual({})
+  })
+
+  it('refuses to log out of an unknown account', async () => {
+    const before = { fake: { guildId: '9', accounts: { work: { token: 'b1' } } } }
+    seed(JSON.stringify(before))
+    for (const args of [[], ['--account', 'nope'], ['--account', ''], ['work']]) {
+      expect(await run(['fake', 'logout', '--yes', ...args], setup().io)).toBe(1)
+      expect(saved()).toEqual(before)
+    }
+  })
+
+  it('says when an env token outlives the logout', async () => {
+    seed(JSON.stringify({ fake: { token: 'a1' } }))
+    const { io, err } = setup({ env: { AMT_CONFIG: file, FAKE_TOKEN: 'x' } })
+    expect(await run(['fake', 'logout', '--yes'], io)).toBe(0)
+    expect(err.join()).toContain('FAKE_TOKEN')
+  })
+
   it('warns when an env token overrides the chosen default', async () => {
     seed(JSON.stringify({ fake: { accounts: { work: { token: 'b1' } } } }))
     const { io, err } = setup({ env: { AMT_CONFIG: file, FAKE_TOKEN: 'x' } })
@@ -579,6 +645,16 @@ describe('auth status', () => {
     const overridden = await status({ a }, { A_TOKEN: 'env' })
     expect(overridden.platforms.a.tokenSource).toBe('A_TOKEN')
     expect(Object.keys(overridden.platforms.a.accounts)).toEqual(['default', 'work'])
+  })
+
+  it('still lists what is left when the chosen default is gone', async () => {
+    const { code, platforms } = await status({ a: { token: 'm', defaultAccount: 'work' } })
+    expect(code).toBe(0)
+    expect(platforms.a).toMatchObject({
+      defaultAccount: 'work',
+      status: 'not_configured',
+      accounts: { default: { status: 'ok' } },
+    })
   })
 
   it('is fine with named accounts only', async () => {

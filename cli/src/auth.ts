@@ -3,6 +3,7 @@ import {
   accountNames,
   configPath,
   currentAccount,
+  DEFAULT_ACCOUNT,
   findAccount,
   loadConfig,
   type PlatformConfig,
@@ -36,7 +37,7 @@ type AccountStatus = {
 }
 
 type PlatformStatus = AccountStatus & {
-  // Both only when named accounts exist.
+  // Both only once accounts are named or a default was chosen.
   defaultAccount?: string
   accounts?: Record<string, AccountStatus>
 }
@@ -94,7 +95,8 @@ const platformStatus = async (
 ): Promise<PlatformStatus> => {
   const command = `amt ${name} login`
   const defaultAccount = currentAccount(saved)
-  const several = Object.keys(saved?.accounts ?? {}).length > 0
+  const several =
+    defaultAccount !== DEFAULT_ACCOUNT || Object.keys(saved?.accounts ?? {}).length > 0
   // With a token in the environment, the top level isn't the default account,
   // so that one is listed too.
   const envToken = !!findCredential(env, login.tokenEnv, undefined)
